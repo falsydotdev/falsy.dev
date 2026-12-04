@@ -18,6 +18,10 @@ const DETAIL_STRENGTH = 1.6;
 const WARP_KM = 20;
 // The coarsest detail octaves, which also shade the tops as lumps on High.
 const BUMP_OCTAVES = 2;
+// Cover past which the detail can't move the opacity off 0 or 1: the detail shifts cover by at most
+// about 12·c·(1 − c), so below 0.006 it stays under the 0.08 edge and above 0.995 over the 0.92 one.
+const CLEAR = 0.006;
+const OPAQUE = 0.995;
 
 // The cloud job's bucket. In development, a local stand-in laid out like it, served at /data/clouds
 // (FALSY_TILES_CLOUDS picks its folder); clouds.falsy.dev only answers the production site.
@@ -184,32 +188,35 @@ export function createClouds({ body, lighting, tables, set }) {
     const warp = mx_noise_vec3(pc.div(WARP_KM)).mul(clamp(float(WARP_KM).div(footprint.mul(2)).sub(1), 0, 1)).mul(0.5 * texelKm / Rc);
     const wLat = lat.add(warp.y).toVar();
     const wLon = lon.add(warp.x.div(max(cos(lat), 0.05))).toVar();
-    const c = sampleAt(wLat, wLon, lod).mul(capFade(lat));
-
-    // Synthesised detail only reshapes partial cover: clear sky stays clear and full decks stay solid.
-    // A variable: first read inside the relief branch below.
-    const bumps = detailAt(pc, footprint, 0, BUMP_OCTAVES).toVar();
-    const detail = bumps.add(detailAt(pc, footprint, BUMP_OCTAVES));
-    const alpha = smoothstep(0.08, 0.92, c.add(detail.mul(DETAIL_STRENGTH).mul(c).mul(c.oneMinus()).mul(4)));
-
-    // Sunlight on the top's slope toward the Sun: the map's cover (reliefKm high at full cover)
-    // differenced across a texel so its grid doesn't show, plus the coarse octaves as lumps.
+    const c = sampleAt(wLat, wLon, lod).mul(capFade(lat)).toVar();
     const muS = dot(up, sun).toVar();
     const facing = muS.toVar();
-    If(u.relief.greaterThan(0.5), () => {
-      const east = vec3(sin(lon).negate(), 0, cos(lon).negate());
-      // Nudged east so the bearing stays defined with the Sun overhead.
-      const toward = normalize(sun.sub(up.mul(muS)).add(east.mul(0.02)));
-      const north = vec3(sin(lat).negate().mul(cos(lon)), cos(lat), sin(lat).mul(sin(lon)));
-      const flat = dot(sun, toward);
-      const texel = float(texelKm).mul(exp2(lod));
-      const dLat = dot(toward, north).mul(texel).div(Rc);
-      const dLon = dot(toward, east).mul(texel).div(max(cos(lat), 0.05).mul(Rc));
-      const mapSlope = sampleAt(wLat.add(dLat), wLon.add(dLon), lod).sub(sampleAt(wLat.sub(dLat), wLon.sub(dLon), lod)).div(texel.mul(2));
-      const step = clamp(footprint, 1.5, 8);
-      const bumpSlope = detailAt(pc.add(toward.mul(step)), footprint, 0, BUMP_OCTAVES).sub(bumps).div(step);
-      const s = mapSlope.mul(cfg.reliefKm).add(bumpSlope.mul(cfg.bumpKm));
-      facing.assign(muS.sub(s.mul(flat)).div(sqrt(s.mul(s).add(1))));
+    const alpha = select(c.greaterThan(OPAQUE), float(1), float(0)).toVar();
+
+    // Synthesised detail only reshapes partial cover: clear sky stays clear and full decks stay solid,
+    // so neither pays for the noise unless relief shades the deck's lumps.
+    If(c.greaterThan(CLEAR).and(c.lessThan(OPAQUE).or(u.relief.greaterThan(0.5))), () => {
+      const bumps = detailAt(pc, footprint, 0, BUMP_OCTAVES).toVar();
+      const detail = bumps.add(detailAt(pc, footprint, BUMP_OCTAVES));
+      alpha.assign(smoothstep(0.08, 0.92, c.add(detail.mul(DETAIL_STRENGTH).mul(c).mul(c.oneMinus()).mul(4))));
+
+      // Sunlight on the top's slope toward the Sun: the map's cover (reliefKm high at full cover)
+      // differenced across a texel so its grid doesn't show, plus the coarse octaves as lumps.
+      If(u.relief.greaterThan(0.5), () => {
+        const east = vec3(sin(lon).negate(), 0, cos(lon).negate());
+        // Nudged east so the bearing stays defined with the Sun overhead.
+        const toward = normalize(sun.sub(up.mul(muS)).add(east.mul(0.02)));
+        const north = vec3(sin(lat).negate().mul(cos(lon)), cos(lat), sin(lat).mul(sin(lon)));
+        const flat = dot(sun, toward);
+        const texel = float(texelKm).mul(exp2(lod));
+        const dLat = dot(toward, north).mul(texel).div(Rc);
+        const dLon = dot(toward, east).mul(texel).div(max(cos(lat), 0.05).mul(Rc));
+        const mapSlope = sampleAt(wLat.add(dLat), wLon.add(dLon), lod).sub(sampleAt(wLat.sub(dLat), wLon.sub(dLon), lod)).div(texel.mul(2));
+        const step = clamp(footprint, 1.5, 8);
+        const bumpSlope = detailAt(pc.add(toward.mul(step)), footprint, 0, BUMP_OCTAVES).sub(bumps).div(step);
+        const s = mapSlope.mul(cfg.reliefKm).add(bumpSlope.mul(cfg.bumpKm));
+        facing.assign(muS.sub(s.mul(flat)).div(sqrt(s.mul(s).add(1))));
+      });
     });
 
     // Lit at the clouds' true height, as the terrain is lit at R: the planet's shadow keeps tops lit
