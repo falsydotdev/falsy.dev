@@ -171,7 +171,8 @@ export const MOON: Body = {
   tiles: { version: 'v1', layers: [COLOR_LAYER, HEIGHT_LAYER] },
   // An airless sunrise opens on a black limb and lights only a sliver for minutes, so it's left
   // out of the mix; `?shot=orbital-sunrise` still shows it. A long lead would open on black.
-  shots: { weights: { 'dawn-dusk': 0.4, 'orbital-sunrise': 0, 'feature-flyover': 0.3, earthrise: 0.3 }, dawnDuskSunDeg: 10, sunriseLeadS: 15, sunriseLimbKm: 15, darkBelowDeg: 4 },
+  // Cratered ground looks alike from orbit, so Earthrise takes 90% of the rolls.
+  shots: { weights: { 'dawn-dusk': 0.05, 'orbital-sunrise': 0, 'feature-flyover': 0.05, earthrise: 0.9 }, dawnDuskSunDeg: 10, sunriseLeadS: 15, sunriseLimbKm: 15, darkBelowDeg: 4 },
   listed: true,
 };
 
