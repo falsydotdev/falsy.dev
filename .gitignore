@@ -157,6 +157,11 @@ prototypes/*/artifact/
 
 # Site
 .wrangler/
+# Wrangler's local secrets, here or under clouds/
+.dev.vars*
+# Claude Code worktrees and machine-local settings
+.claude/worktrees/
+.claude/settings.local.json
 .lighthouseci/
 posters-out*/
 
