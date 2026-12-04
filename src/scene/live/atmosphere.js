@@ -42,7 +42,7 @@ function stepEdge(x, tStart, tLow, tEnd) {
  * `shafts: false` drops the light shafts' terrain check (`fx=shafts`).
  * `viewSteps` is the tier's sample count per view ray; `clouds` puts a cloud shell inside the march.
  */
-export function createAtmosphere({ tables, terrainHeight, terrainTopKm = 0, shafts = true, viewSteps, clouds = null }) {
+export function createAtmosphere({ tables, terrainHeight, terrainTopKm, shafts = true, viewSteps, clouds = null }) {
   const { model, transmittance: sunTransmittance, multiScatter } = tables;
   const u = {
     sunDir: uniform(new THREE.Vector3(1, 0, 0)),
@@ -62,7 +62,7 @@ export function createAtmosphere({ tables, terrainHeight, terrainTopKm = 0, shaf
   // where it passes closest to the planet's centre, or at p itself if it's already climbing.
   const shaftLight = (p, sun) => {
     const lit = float(1).toVar();
-    if (!terrainHeight || !shafts || !terrainTopKm) return lit;
+    if (!terrainHeight || !shafts || !Number.isFinite(terrainTopKm)) return lit;
     const tLow = max(dot(p, sun).negate(), 0);
     const low = p.add(sun.mul(tLow));
     If(length(low).lessThan(R + terrainTopKm + SHAFT_EDGE_KM), () => {

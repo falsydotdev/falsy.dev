@@ -20,9 +20,8 @@ const WARP_KM = 20;
 const BUMP_OCTAVES = 2;
 // Cover maps to opacity through a smoothstep from EDGE to 1 − EDGE.
 const EDGE = 0.08;
-// Cover past which the detail can't move the opacity off 0 or 1. Noise stays within ±1, so the detail
-// shifts cover c by at most SHIFT·c·(1 − c); CLEAR solves c + SHIFT·c·(1 − c) = EDGE, and by symmetry
-// 1 − CLEAR is where c − SHIFT·c·(1 − c) = 1 − EDGE.
+// Cover past which the detail, at most SHIFT·c·(1 − c) with noise in ±1, can't move opacity off 0 or 1:
+// CLEAR solves c + SHIFT·c·(1 − c) = EDGE, and OPAQUE mirrors it.
 const SHIFT = 4 * DETAIL_STRENGTH * DETAIL_KM.reduce((sum, _, k) => sum + 0.5 ** k, 0);
 const CLEAR = (1 + SHIFT - Math.sqrt((1 + SHIFT) ** 2 - 4 * SHIFT * EDGE)) / (2 * SHIFT);
 const OPAQUE = 1 - CLEAR;
@@ -172,7 +171,7 @@ export function createClouds({ body, lighting, tables, set }) {
         const slant = float(1).div(max(dot(normalize(toCam), normalize(p)).abs(), 0.05));
         // No finer than mip 1: magnified further, the sharpened bilinear map shows its texel grid.
         const lod = max(log2(length(toCam).mul(u.pixelAngle).mul(sqrt(slant)).div(texelKm)), 1);
-        lit.assign(smoothstep(0.08, 0.92, coverage(up, lod)).mul(-SHADOW_DARKNESS).add(1));
+        lit.assign(smoothstep(EDGE, 1 - EDGE, coverage(up, lod)).mul(-SHADOW_DARKNESS).add(1));
       });
     });
     return lit;
@@ -201,8 +200,10 @@ export function createClouds({ body, lighting, tables, set }) {
     // so neither pays for the noise unless relief shades the deck's lumps.
     If(c.greaterThan(CLEAR).and(c.lessThan(OPAQUE).or(u.relief.greaterThan(0.5))), () => {
       const bumps = detailAt(pc, footprint, 0, BUMP_OCTAVES).toVar();
-      const detail = bumps.add(detailAt(pc, footprint, BUMP_OCTAVES));
-      alpha.assign(smoothstep(EDGE, 1 - EDGE, c.add(detail.mul(DETAIL_STRENGTH).mul(c).mul(c.oneMinus()).mul(4))));
+      If(c.lessThan(OPAQUE), () => {
+        const detail = bumps.add(detailAt(pc, footprint, BUMP_OCTAVES));
+        alpha.assign(smoothstep(EDGE, 1 - EDGE, c.add(detail.mul(DETAIL_STRENGTH).mul(c).mul(c.oneMinus()).mul(4))));
+      });
 
       // Sunlight on the top's slope toward the Sun: the map's cover (reliefKm high at full cover)
       // differenced across a texel so its grid doesn't show, plus the coarse octaves as lumps.
