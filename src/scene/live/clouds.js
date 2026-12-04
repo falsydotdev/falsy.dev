@@ -18,10 +18,14 @@ const DETAIL_STRENGTH = 1.6;
 const WARP_KM = 20;
 // The coarsest detail octaves, which also shade the tops as lumps on High.
 const BUMP_OCTAVES = 2;
-// Cover past which the detail can't move the opacity off 0 or 1: the detail shifts cover by at most
-// about 12·c·(1 − c), so below 0.006 it stays under the 0.08 edge and above 0.995 over the 0.92 one.
-const CLEAR = 0.006;
-const OPAQUE = 0.995;
+// Cover maps to opacity through a smoothstep from EDGE to 1 − EDGE.
+const EDGE = 0.08;
+// Cover past which the detail can't move the opacity off 0 or 1. Noise stays within ±1, so the detail
+// shifts cover c by at most SHIFT·c·(1 − c); CLEAR solves c + SHIFT·c·(1 − c) = EDGE, and by symmetry
+// 1 − CLEAR is where c − SHIFT·c·(1 − c) = 1 − EDGE.
+const SHIFT = 4 * DETAIL_STRENGTH * DETAIL_KM.reduce((sum, _, k) => sum + 0.5 ** k, 0);
+const CLEAR = (1 + SHIFT - Math.sqrt((1 + SHIFT) ** 2 - 4 * SHIFT * EDGE)) / (2 * SHIFT);
+const OPAQUE = 1 - CLEAR;
 
 // The cloud job's bucket. In development, a local stand-in laid out like it, served at /data/clouds
 // (FALSY_TILES_CLOUDS picks its folder); clouds.falsy.dev only answers the production site.
@@ -191,14 +195,14 @@ export function createClouds({ body, lighting, tables, set }) {
     const c = sampleAt(wLat, wLon, lod).mul(capFade(lat)).toVar();
     const muS = dot(up, sun).toVar();
     const facing = muS.toVar();
-    const alpha = select(c.greaterThan(OPAQUE), float(1), float(0)).toVar();
+    const alpha = select(c.greaterThanEqual(OPAQUE), float(1), float(0)).toVar();
 
     // Synthesised detail only reshapes partial cover: clear sky stays clear and full decks stay solid,
     // so neither pays for the noise unless relief shades the deck's lumps.
     If(c.greaterThan(CLEAR).and(c.lessThan(OPAQUE).or(u.relief.greaterThan(0.5))), () => {
       const bumps = detailAt(pc, footprint, 0, BUMP_OCTAVES).toVar();
       const detail = bumps.add(detailAt(pc, footprint, BUMP_OCTAVES));
-      alpha.assign(smoothstep(0.08, 0.92, c.add(detail.mul(DETAIL_STRENGTH).mul(c).mul(c.oneMinus()).mul(4))));
+      alpha.assign(smoothstep(EDGE, 1 - EDGE, c.add(detail.mul(DETAIL_STRENGTH).mul(c).mul(c.oneMinus()).mul(4))));
 
       // Sunlight on the top's slope toward the Sun: the map's cover (reliefKm high at full cover)
       // differenced across a texel so its grid doesn't show, plus the coarse octaves as lumps.

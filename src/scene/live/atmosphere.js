@@ -36,7 +36,7 @@ function stepEdge(x, tStart, tLow, tEnd) {
 
 /**
  * The scattering shell, lit through the body's atmosphere tables.
- * @param {{ tables: Awaited<ReturnType<typeof import('./atmosphere-tables.js').createAtmosphereTables>>, terrainHeight?: (dir: any) => any, viewSteps: number, clouds?: ReturnType<typeof import('./clouds.js').createClouds> | null }} opts
+ * @param {{ tables: Awaited<ReturnType<typeof import('./atmosphere-tables.js').createAtmosphereTables>>, terrainHeight?: (dir: any) => any, terrainTopKm?: number, shafts?: boolean, viewSteps: number, clouds?: ReturnType<typeof import('./clouds.js').createClouds> | null }} opts
  * `terrainHeight` maps a world-space unit direction to terrain height in km, for light shafts, and
  * `terrainTopKm` is the highest it returns; without both there are no shafts.
  * `shafts: false` drops the light shafts' terrain check (`fx=shafts`).
