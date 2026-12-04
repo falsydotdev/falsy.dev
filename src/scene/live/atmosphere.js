@@ -38,11 +38,11 @@ function stepEdge(x, tStart, tLow, tEnd) {
  * The scattering shell, lit through the body's atmosphere tables.
  * @param {{ tables: Awaited<ReturnType<typeof import('./atmosphere-tables.js').createAtmosphereTables>>, terrainHeight?: (dir: any) => any, viewSteps: number, clouds?: ReturnType<typeof import('./clouds.js').createClouds> | null }} opts
  * `terrainHeight` maps a world-space unit direction to terrain height in km, for light shafts, and
- * `terrainTopKm` is the highest it returns.
+ * `terrainTopKm` is the highest it returns; without both there are no shafts.
  * `shafts: false` drops the light shafts' terrain check (`fx=shafts`).
  * `viewSteps` is the tier's sample count per view ray; `clouds` puts a cloud shell inside the march.
  */
-export function createAtmosphere({ tables, terrainHeight, terrainTopKm = Infinity, shafts = true, viewSteps, clouds = null }) {
+export function createAtmosphere({ tables, terrainHeight, terrainTopKm = 0, shafts = true, viewSteps, clouds = null }) {
   const { model, transmittance: sunTransmittance, multiScatter } = tables;
   const u = {
     sunDir: uniform(new THREE.Vector3(1, 0, 0)),
@@ -62,7 +62,7 @@ export function createAtmosphere({ tables, terrainHeight, terrainTopKm = Infinit
   // where it passes closest to the planet's centre, or at p itself if it's already climbing.
   const shaftLight = (p, sun) => {
     const lit = float(1).toVar();
-    if (!terrainHeight || !shafts) return lit;
+    if (!terrainHeight || !shafts || !terrainTopKm) return lit;
     const tLow = max(dot(p, sun).negate(), 0);
     const low = p.add(sun.mul(tLow));
     If(length(low).lessThan(R + terrainTopKm + SHAFT_EDGE_KM), () => {
