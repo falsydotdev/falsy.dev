@@ -9,6 +9,7 @@ export const FX_LAYERS = {
   cloudShadows: 'Cloud shadows on the ground',
   lights: "City lights on Earth's night side",
   atmosphere: 'The atmosphere shell: limb glow, haze over the view, and the clouds drawn in it',
+  shafts: 'Light shafts: terrain shadowing the sunbeams through the atmosphere',
 } as const;
 
 export type FxLayer = keyof typeof FX_LAYERS;

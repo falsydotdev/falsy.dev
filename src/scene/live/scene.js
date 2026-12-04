@@ -276,7 +276,7 @@ export async function startLiveScene(host, opts) {
     planet.lean = opts.lean ?? true;
     // Tiles stream while the shadow map downloads; the first fade-in waits for it (see the loop).
     planet.init().then(() => (shadowAtMs = loadMs));
-    atmosphere = tables && !fx.has('atmosphere') ? createAtmosphere({ tables, terrainHeight: (n) => tiledPlanet.coarseHeight(n), viewSteps: tier.atmosphereSteps, clouds }) : null;
+    atmosphere = tables && !fx.has('atmosphere') ? createAtmosphere({ tables, terrainHeight: (n) => tiledPlanet.coarseHeight(n), terrainTopKm: tiledPlanet.heightRangeKm[1], shafts: !fx.has('shafts'), viewSteps: tier.atmosphereSteps, clouds }) : null;
     scene.add(planet.mesh);
     sun.useTerrain((n) => tiledPlanet.coarseHeight(n));
     if (atmosphere) scene.add(atmosphere.mesh);

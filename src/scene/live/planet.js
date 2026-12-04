@@ -659,7 +659,8 @@ export class TiledPlanet {
     return ready >= this.selected.length * SETTLED_FRACTION;
   }
 
-  // Clouds take body.relief once for their shell height; a runtime change here leaves them behind.
+  // Clouds take body.relief once for their shell height, and the light shafts take heightRangeKm once
+  // for their ceiling; a runtime change here leaves both behind.
   setRelief(relief) {
     this.relief = relief;
     this.exaggeration.value = relief;

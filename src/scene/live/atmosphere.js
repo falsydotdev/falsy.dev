@@ -10,8 +10,9 @@ import {
 // far either side, where it has climbed only ~3 km on a Mars-sized planet. The soft edge hides
 // the coarse map's 10 km cells; a per-pixel dither did that too but left a visible hatch.
 const SHAFT_REACH_KM = 150;
-// Exaggerated relief tops out near 55 km, so beams that stay higher skip the terrain check.
-const SHAFT_CEILING_KM = 60;
+// Half-width of a shaft's soft edge. A beam whose lowest point clears the highest terrain by this
+// much is fully lit, so it skips the terrain check.
+const SHAFT_EDGE_KM = 4;
 
 const sum = (vs) => vs.reduce((a, b) => a.map((x, i) => x + b[i]));
 
@@ -35,11 +36,13 @@ function stepEdge(x, tStart, tLow, tEnd) {
 
 /**
  * The scattering shell, lit through the body's atmosphere tables.
- * @param {{ tables: Awaited<ReturnType<typeof import('./atmosphere-tables.js').createAtmosphereTables>>, terrainHeight?: (dir: any) => any, viewSteps: number, clouds?: ReturnType<typeof import('./clouds.js').createClouds> | null }} opts
- * `terrainHeight` maps a world-space unit direction to terrain height in km, for light shafts.
+ * @param {{ tables: Awaited<ReturnType<typeof import('./atmosphere-tables.js').createAtmosphereTables>>, terrainHeight?: (dir: any) => any, terrainTopKm?: number, shafts?: boolean, viewSteps: number, clouds?: ReturnType<typeof import('./clouds.js').createClouds> | null }} opts
+ * `terrainHeight` maps a world-space unit direction to terrain height in km, for light shafts, and
+ * `terrainTopKm` is the highest it returns; without both there are no shafts.
+ * `shafts: false` drops the light shafts' terrain check (`fx=shafts`).
  * `viewSteps` is the tier's sample count per view ray; `clouds` puts a cloud shell inside the march.
  */
-export function createAtmosphere({ tables, terrainHeight, viewSteps, clouds = null }) {
+export function createAtmosphere({ tables, terrainHeight, terrainTopKm, shafts = true, viewSteps, clouds = null }) {
   const { model, transmittance: sunTransmittance, multiScatter } = tables;
   const u = {
     sunDir: uniform(new THREE.Vector3(1, 0, 0)),
@@ -59,16 +62,20 @@ export function createAtmosphere({ tables, terrainHeight, viewSteps, clouds = nu
   // where it passes closest to the planet's centre, or at p itself if it's already climbing.
   const shaftLight = (p, sun) => {
     const lit = float(1).toVar();
-    if (!terrainHeight) return lit;
+    if (!terrainHeight || !shafts || !Number.isFinite(terrainTopKm)) return lit;
     const tLow = max(dot(p, sun).negate(), 0);
     const low = p.add(sun.mul(tLow));
-    If(length(low).lessThan(R + SHAFT_CEILING_KM), () => {
-      for (const k of [-1, 0, 1]) {
-        const q = p.add(sun.mul(max(tLow.add(k * SHAFT_REACH_KM), 0)));
+    If(length(low).lessThan(R + terrainTopKm + SHAFT_EDGE_KM), () => {
+      const check = (t) => {
+        const q = p.add(sun.mul(t));
         const r = length(q);
         const clearance = r.sub(R).sub(terrainHeight(q.div(r)));
-        lit.assign(min(lit, smoothstep(-4, 4, clearance)));
-      }
+        lit.assign(min(lit, smoothstep(-SHAFT_EDGE_KM, SHAFT_EDGE_KM, clearance)));
+      };
+      check(tLow);
+      check(tLow.add(SHAFT_REACH_KM));
+      // Behind the lowest point, unless the beam is already climbing at p and that point is p.
+      If(tLow.greaterThan(0), () => check(max(tLow.sub(SHAFT_REACH_KM), 0)));
     });
     return lit;
   };
